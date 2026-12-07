@@ -11,10 +11,20 @@ button{font:inherit;border:0;border-radius:10px;padding:10px 16px;background:#2a
 #row{display:flex;gap:12px;width:min(560px,94vw)}
 #row button{flex:1;padding:16px}
 #no{background:#5a2323}#yes{background:#1f5a2f}
+#top{flex-wrap:wrap;gap:8px}
+#modes{display:flex;gap:8px;width:min(560px,94vw)}#modes button{flex:1}#modes .on{background:#16223a}
+#learn{width:min(560px,94vw);display:flex;flex-direction:column;gap:10px;padding:10px 0 40px;text-align:center}
+#learn .q{background:#1c1c1e;border-radius:18px;padding:28px 18px;font-size:23px}
+#learn small{color:#888}
+#learn input{font:inherit;padding:14px;border-radius:10px;border:1px solid #333;background:#0b0b0c;color:#eee;width:100%;box-sizing:border-box}
+#learn .ok{background:#1f5a2f}#learn .bad{background:#5a2323}
+[hidden]{display:none!important}
 </style></head><body>
 <div id="top"><span id="stat"></span><span><a href="practice.html" style="color:#8ab4ff;margin-right:8px">Задания</a><button id="ord"></button> <button id="dir"></button> <button id="reset">Сброс</button></span></div>
+<div id="modes"><button id="mCards" class="on">Карточки</button><button id="mLearn">Заучивать</button></div>
 <div id="card"></div>
 <div id="row"><button id="no">Ещё раз</button><button id="yes">Знаю</button></div>
+<div id="learn" hidden></div>
 <script>
 const raw=`Foreign Minister | министр иностранных дел
 State Secretary | Госсекретарь США (министр иностранных дел США)
@@ -529,7 +539,78 @@ $('card').onclick=()=>{back=!back;draw()};
 $('yes').onclick=()=>{if(!q[0])return;known.add(q.shift().k);save();back=false;draw()};
 $('no').onclick=()=>{if(!q[0])return;q.push(q.shift());back=false;draw()};
 $('dir').onclick=()=>{rev=!rev;save();back=false;draw()};
-$('ord').onclick=()=>{shuf=!shuf;save();build()};
-$('reset').onclick=()=>{if(confirm('Сбросить прогресс?')){known=new Set();save();build()}};
+$('ord').onclick=()=>{shuf=!shuf;save();build();batch=[];if(learning)next()};
+$('reset').onclick=()=>{if(confirm('Сбросить прогресс?')){known=new Set();lv={};store();build();batch=[];if(learning)next()}};
+
+// Заучивание: порция из 10 слов, ступени 0 знакомство → 1 выбор перевода → 2 выбор слова → 3 ввод → выучено
+let lv={};try{lv=JSON.parse(ls.lv||'{}')}catch(e){}
+let learning=false,batch=[],timer;
+const store=()=>{save();try{ls.lv=JSON.stringify(lv)}catch(e){}};
+const mk=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
+const mix=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(p=>p[1]);
+const clean=s=>{let p;do{p=s;s=s.replace(/\([^()]*\)/g,' ')}while(s!==p);
+  return s.toLowerCase().replace(/[’']/g,"'").replace(/[^a-z0-9' ]+/g,' ').trim().replace(/^(to|a|an|the) /,'').replace(/\s+/g,' ')};
+// принимаются: сама фраза, она же со словом из скобок, синонимы из (syn. ...)
+const answers=en=>{const syn=(en.match(/\(syn\. (.*)\)/)||[])[1],base=en.replace(/\(syn\. .*\)/,'');
+  return [base,base.replace(/[()]/g,' '),...base.split(', to '),...(syn?syn.split(','):[])].map(clean).filter(Boolean)};
+function newBatch(){
+  const pool=all.filter(c=>!known.has(c.k));
+  let rest=pool.filter(c=>!(c.k in lv));if(shuf)rest=mix(rest);
+  batch=pool.filter(c=>c.k in lv).concat(rest).slice(0,10);
+}
+function options(c,f){ // f — поле вариантов; похожие по форме (глагол к глаголу), без повторов
+  const verb=x=>x.en.startsWith('to '),seen=new Set([c[f]]),out=[c[f]];
+  const others=mix(all.filter(x=>x.en!==c.en&&x.ru!==c.ru)).sort((a,b)=>(verb(b)===verb(c))-(verb(a)===verb(c)));
+  for(const x of others){if(out.length===4)break;if(!seen.has(x[f])){seen.add(x[f]);out.push(x[f])}}
+  return mix(out);
+}
+function next(){
+  clearTimeout(timer);
+  if(!batch.length)newBatch();
+  const box=$('learn'),c=batch[0];box.replaceChildren();
+  $('stat').textContent=`Выучено ${known.size} / ${all.length}`;
+  if(!c){box.append(mk('div','Всё выучено 🎉','q'));return}
+  const step=lv[c.k]||0;
+  box.append(mk('small',`В порции осталось ${batch.length} · ${['Знакомство','Выбери перевод','Выбери по-английски','Напиши по-английски'][step]}`));
+  if(step===0){
+    box.append(mk('div',c.en,'q'),mk('div',c.ru,'q'));
+    const b=mk('button','Запомнить и дальше');b.onclick=()=>{lv[c.k]=1;store();batch.push(batch.shift());next()};box.append(b);return;
+  }
+  box.append(mk('div',step===1?c.en:c.ru,'q'));
+  // результат пишется только при переходе дальше, чтобы работало «Засчитать»
+  const done=ok=>{
+    const s=ok?step+1:Math.max(1,step-1);
+    batch.shift();
+    if(s>3){known.add(c.k);delete lv[c.k]}else{lv[c.k]=s;batch.splice(ok?batch.length:2,0,c)}
+    store();next();
+  };
+  const result=(ok,typed)=>{
+    box.querySelectorAll('button,input').forEach(e=>e.disabled=true);
+    if(ok){timer=setTimeout(()=>done(true),700);return}
+    const n=mk('button','Дальше');n.onclick=()=>done(false);box.append(n);
+    if(typed){const o=mk('button','Засчитать (у меня верно)');o.onclick=()=>done(true);box.append(o)}
+  };
+  if(step<3){
+    const f=step===1?'ru':'en';
+    options(c,f).forEach(v=>{const b=mk('button',v);b.onclick=()=>{
+      const ok=v===c[f];b.className=ok?'ok':'bad';
+      if(!ok)[...box.querySelectorAll('button')].find(x=>x.textContent===c[f]).className='ok';
+      result(ok)};box.append(b)});
+  }else{
+    const form=document.createElement('form'),i=document.createElement('input'),b=mk('button','Проверить');
+    i.autocapitalize='off';i.autocomplete='off';i.spellcheck=false;i.setAttribute('autocorrect','off');i.placeholder='по-английски';
+    b.style.marginTop='10px';form.append(i,b);box.append(form);i.focus();
+    form.onsubmit=e=>{e.preventDefault();const ok=answers(c.en).includes(clean(i.value));
+      i.className=ok?'ok':'bad';if(!ok)box.append(mk('div',c.en,'q ok'));result(ok,true)};
+  }
+}
+function setMode(l){
+  learning=l;clearTimeout(timer);
+  $('card').hidden=$('row').hidden=$('dir').hidden=l;$('learn').hidden=!l;
+  $('mLearn').className=l?'on':'';$('mCards').className=l?'':'on';
+  if(l)next();else build();
+}
+$('mCards').onclick=()=>setMode(false);
+$('mLearn').onclick=()=>setMode(true);
 build();
 </script></body></html>
