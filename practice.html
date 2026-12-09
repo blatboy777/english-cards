@@ -14,7 +14,9 @@ input,textarea{font:inherit;background:#0b0b0c;color:#eee;border:1px solid #333;
 .ok{border-color:#2f8f4a!important}.bad{border-color:#b33!important}
 .ans{color:#8fd19e;margin-top:8px;display:none}
 textarea{width:100%;min-height:60px}
-.gap{width:90px;text-align:center}
+.sent{margin:14px 0;line-height:2.4}
+.sent .gap{display:inline-block;width:96px;flex:none;margin:0 4px;text-align:center}
+.sent .fix{color:#8fd19e;margin-left:4px}
 small{color:#888}
 </style></head><body><main>
 <nav><a class="b" href="./">← Карточки</a><button data-t="1">1. Причастия</button><button data-t="2">2. Перевод</button><button data-t="3">3. Предлоги</button></nav>
@@ -114,11 +116,12 @@ function t3(){
   d.innerHTML='<small>Впиши предлог. Выучи пары слово+предлог: belong to, succeed in, accuse of…</small>';
   const bx=document.createElement('div');bx.className='box';const rows=[];
   sh(P).slice(0,12).forEach(([s,a])=>{
-    const r=document.createElement('div');r.className='row';const [x,y]=s.split('___');
-    const i=document.createElement('input');i.className='gap';i.autocapitalize='off';
-    r.append(x,i,y);bx.append(r);rows.push([i,a])});
+    const r=document.createElement('div');r.className='sent';const [x,y]=s.split('___');
+    const i=document.createElement('input');i.className='gap';i.autocapitalize='off';i.autocomplete='off';
+    r.append(x,i,y);bx.append(r);rows.push([i,a,r])});
   const k=document.createElement('button');k.textContent='Проверить';
-  k.onclick=()=>rows.forEach(([i,a])=>{const ok=a.split(' / ').includes(norm(i.value));i.className='gap '+(ok?'ok':'bad');i.title=a;if(!ok)i.value=i.value+' → '+a});
+  k.onclick=()=>rows.forEach(([i,a,r])=>{const ok=a.split(' / ').includes(norm(i.value));i.className='gap '+(ok?'ok':'bad');
+    r.querySelectorAll('.fix').forEach(e=>e.remove());if(!ok){const f=document.createElement('span');f.className='fix';f.textContent='→ '+a;r.append(f)}});
   const n=document.createElement('button');n.textContent='Новые пропуски';n.onclick=draw;
   bx.append(k,' ',n);d.append(bx);return d}
 function draw(){
